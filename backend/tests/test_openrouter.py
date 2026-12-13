@@ -138,3 +138,25 @@ def test_provider_selection(monkeypatch):
     assert st["provider"] == "anthropic" and cls == "ClaudeProvider"
     st, cls = status_with(OPENROUTER_API_KEY="k", LLM_PROVIDER="rule_based")
     assert st["mode"] == "rule_based" and cls == "RuleBasedProvider"
+
+
+def test_long_openrouter_model_name_is_stored(client, owner, monkeypatch):
+    """Regression: OpenRouter model ids made the provider label exceed the old 40-char column (PostgreSQL error)."""
+    from genai.tools import AssistantReply
+
+    from app.modules.assistant import service
+
+    label = "openrouter:nvidia/nemotron-3.5-super-vl:free"
+    assert len(label) > 40
+
+    class _Fixed:
+        name = "openrouter"
+
+        def reply(self, history, user_message, tools, execute, context_note=""):
+            return AssistantReply("Nothing is at high risk.", label, [], "stop")
+
+    monkeypatch.setattr(service, "_provider_override", _Fixed())
+    r = client.post("/api/v1/assistant/chat", headers=owner, json={"message": "Any stockout risk?"})
+    assert r.status_code == 200, r.text
+    conv = client.get(f"/api/v1/assistant/conversations/{r.json()['conversation_id']}", headers=owner).json()
+    assert conv["messages"][-1]["provider"] == label

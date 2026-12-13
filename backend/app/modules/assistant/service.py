@@ -175,7 +175,7 @@ def chat(db: Session, ctx: AuthContext, message: str, conversation_id: uuid.UUID
         conversation_id=conv.id,
         role="assistant",
         content=reply.text,
-        provider=reply.provider,
+        provider=reply.provider[:200],
         data=_jsonable(data),
         created_at=max(utcnow(), asked_at + timedelta(microseconds=1)),
     )
