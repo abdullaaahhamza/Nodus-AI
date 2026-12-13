@@ -1,0 +1,68 @@
+"""Application settings, loaded from environment variables (and `.env` in development)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Nodus AI"
+    environment: Literal["development", "test", "staging", "production"] = "development"
+    debug: bool = False
+    api_prefix: str = "/api/v1"
+
+    database_url: str = "postgresql+psycopg://nodus:nodus@localhost:5432/nodus"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Security. JWT secret MUST be provided outside development; see validate_secret.
+    jwt_secret: str = Field(default="dev-only-change-me-dev-only-change-me", min_length=32)
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 15
+    refresh_token_days: int = 14
+    password_reset_minutes: int = 30
+    cors_origins: list[str] = ["http://localhost:5173"]
+    login_rate_limit_per_minute: int = 10
+
+    # Localisation defaults (per-organisation overrides live in organisation settings).
+    default_timezone: str = "Asia/Kolkata"
+    default_currency: str = "INR"
+
+    # Business rule defaults.
+    expiry_alert_days: list[int] = [30, 60, 90, 180]
+    adjustment_approval_threshold_inr: float = 5000.0
+
+    # Integrations. Empty value => simulated/console adapter (documented in docs/06-integrations.md).
+    anthropic_api_key: str = ""
+    llm_model: str = "claude-opus-5-5"
+    email_provider: Literal["console", "smtp"] = "console"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = "no-reply@nodus.local"
+    frontend_url: str = "http://localhost:5173"
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def validate_secret(cls, value: str, info) -> str:  # noqa: ANN001
+        env = info.data.get("environment", "development")
+        if env in ("staging", "production") and value.startswith("dev-only"):
+            raise ValueError("JWT_SECRET must be set to a strong secret outside development")
+        return value
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

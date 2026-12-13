@@ -1,0 +1,69 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: nodus, POSTGRES_PASSWORD: ci-only-password, POSTGRES_DB: nodus }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nodus" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.12" }
+      - run: uv sync --frozen
+      - run: uv run ruff check app tests scripts migrations ../ai_engine ../genai ../agents
+      - run: uv run ruff format --check app tests scripts ../ai_engine ../genai ../agents
+      - name: Tests on SQLite (fast)
+        run: uv run pytest -q
+      - name: Tests on PostgreSQL (catches dialect-specific bugs SQLite misses)
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://nodus:ci-only-password@localhost:5432/nodus_test
+        run: |
+          PGPASSWORD=ci-only-password psql -h localhost -U nodus -d nodus -c 'CREATE DATABASE nodus_test'
+          uv run pytest --cov=app --cov-report=term-missing
+      - name: Migrations apply and roll back on PostgreSQL (incl. RLS policies and audit trigger)
+        env:
+          DATABASE_URL: postgresql+psycopg://nodus:ci-only-password@localhost:5432/nodus
+          JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t nodus-api .
+      - run: docker build -t nodus-web frontend
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
