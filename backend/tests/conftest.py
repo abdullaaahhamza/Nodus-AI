@@ -6,7 +6,9 @@ from __future__ import annotations
 import os
 
 os.environ["ENVIRONMENT"] = "test"  # always: an inherited value (e.g. from .env in Docker) would enable Redis etc.
-os.environ["ANTHROPIC_API_KEY"] = ""  # tests must never call (or bill) the real API
+os.environ["ANTHROPIC_API_KEY"] = ""  # tests must never call (or bill) a real LLM API
+os.environ["OPENROUTER_API_KEY"] = ""
+os.environ["LLM_PROVIDER"] = "auto"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite://")
 
 import pytest  # noqa: E402

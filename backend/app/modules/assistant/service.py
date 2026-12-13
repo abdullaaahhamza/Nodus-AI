@@ -7,7 +7,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from genai.providers import ClaudeProvider, RuleBasedProvider
+from genai.providers import ClaudeProvider, OpenRouterProvider, RuleBasedProvider
 from genai.retrieval import chunk_text
 from genai.tools import AssistantReply, ToolCall
 from pydantic import ValidationError
@@ -32,24 +32,47 @@ HISTORY_TURNS = 10
 _provider_override: Any = None  # tests inject a fake provider here
 
 
+def _selected() -> str:
+    s = get_settings()
+    if s.llm_provider != "auto":
+        return s.llm_provider
+    if s.openrouter_api_key:
+        return "openrouter"
+    if s.anthropic_api_key:
+        return "anthropic"
+    return "rule_based"
+
+
 def get_provider():  # noqa: ANN201
     if _provider_override is not None:
         return _provider_override
     s = get_settings()
-    if s.anthropic_api_key:
+    choice = _selected()
+    if choice == "openrouter" and s.openrouter_api_key:
+        return OpenRouterProvider(
+            api_key=s.openrouter_api_key,
+            model=s.openrouter_model,
+            fallback_models=s.openrouter_fallback_models,
+            app_url=s.frontend_url,
+        )
+    if choice == "anthropic" and s.anthropic_api_key:
         return ClaudeProvider(api_key=s.anthropic_api_key, model=s.llm_model)
     return RuleBasedProvider()
 
 
 def provider_status() -> dict:
     s = get_settings()
-    if s.anthropic_api_key:
+    choice = _selected()
+    if choice == "openrouter" and s.openrouter_api_key:
+        return {"mode": "llm", "provider": "openrouter", "model": s.openrouter_model}
+    if choice == "anthropic" and s.anthropic_api_key:
         return {"mode": "llm", "provider": "anthropic", "model": s.llm_model}
     return {
         "mode": "rule_based",
         "provider": None,
         "model": None,
-        "note": "ANTHROPIC_API_KEY is not set; the assistant answers with deterministic report templates.",
+        "note": "No LLM key is configured (OPENROUTER_API_KEY or ANTHROPIC_API_KEY); the assistant answers with "
+        "deterministic report templates.",
     }
 
 

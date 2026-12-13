@@ -40,8 +40,15 @@ class Settings(BaseSettings):
     adjustment_approval_threshold_inr: float = 5000.0
 
     # Integrations. Empty value => simulated/console adapter (documented in docs/06-integrations.md).
+    # Assistant LLM. "auto": OpenRouter if its key is set, else Anthropic if its key is set, else rule-based.
+    llm_provider: Literal["auto", "openrouter", "anthropic", "rule_based"] = "auto"
     anthropic_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
+    openrouter_api_key: str = ""
+    # Free models (":free") cost nothing but are rate-limited by OpenRouter (see docs/06-integrations.md).
+    openrouter_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    # Tried in order if the primary fails. Keep them ":free" to stay free: OpenRouter bills the model that answers.
+    openrouter_fallback_models: list[str] = ["nvidia/nemotron-3.5-super-vl:free", "openrouter/free"]
     email_provider: Literal["console", "smtp"] = "console"
     smtp_host: str = ""
     smtp_port: int = 587

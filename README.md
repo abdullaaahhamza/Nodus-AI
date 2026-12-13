@@ -67,7 +67,9 @@ Everything with Docker: copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` a
 
 ## Assistant
 
-Set `ANTHROPIC_API_KEY` to have Claude (`claude-opus-5-5` by default) answer using read-only tools over your data.
+Set `OPENROUTER_API_KEY` to use a free OpenRouter model (default `nvidia/nemotron-3-ultra-550b-a55b:free`; rate-limited,
+and check the privacy note in docs/06-integrations.md), or `ANTHROPIC_API_KEY` to use Claude (`claude-opus-5-5`). Both
+answer using read-only tools over your data.
 Without a key, the assistant runs in a clearly labelled rule-based mode. Details are in
 [docs/08-ai-ml.md](docs/08-ai-ml.md) and [docs/06-integrations.md](docs/06-integrations.md).
 

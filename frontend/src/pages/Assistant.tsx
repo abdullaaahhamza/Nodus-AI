@@ -19,7 +19,7 @@ const SUGGESTIONS = [
 ];
 
 export default function Assistant() {
-  const status = useApi<{ mode: string; model: string | null; note?: string }>("/assistant/status");
+  const status = useApi<{ mode: string; provider: string | null; model: string | null; note?: string }>("/assistant/status");
   const convs = useApi<Conv[]>("/assistant/conversations");
   const [convId, setConvId] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -73,7 +73,7 @@ export default function Assistant() {
       <div className="flex flex-col gap-4 lg:col-span-3">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold">Nodus Assistant</h1>
-          {status.data && (status.data.mode === "llm" ? <Badge tone="blue">Claude · {status.data.model}</Badge> : <Badge tone="amber">Rule-based mode (no LLM configured)</Badge>)}
+          {status.data && (status.data.mode === "llm" ? <Badge tone="blue">{status.data.provider === "openrouter" ? "OpenRouter" : "Claude"} · {status.data.model}</Badge> : <Badge tone="amber">Rule-based mode (no LLM configured)</Badge>)}
         </div>
         <p className="text-xs text-slate-500">Answers come from your own data through permission-checked reports. The assistant cannot approve, buy or change anything, and does not give clinical or substitution advice.</p>
         <div className="min-h-[50vh] flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4">

@@ -56,6 +56,7 @@ and professional tax and regulatory review are still required (see the release g
 | Customer and medicine clustering | Planned | |
 | Assistant: 9 permission-scoped read-only tools, audited tool executions, conversation history | Done (tested) | `test_assistant_agents.py` |
 | Assistant on Claude (Anthropic SDK manual tool loop) | Partial | Tested with a scripted fake client. A live call reached the API but was rejected because the account had no credit, so a full live answer is still unverified. Account or billing errors now show a clear message. |
+| Assistant on OpenRouter (free models; OpenAI-compatible tool loop) | Done (tested with a fake HTTP transport) | `test_openrouter.py`. A live call needs an OpenRouter key. |
 | Assistant rule-based fallback (no LLM) | Done (tested) | Labelled `rule_based` in the API and UI. |
 | Knowledge base: upload .txt/.md, chunking, TF-IDF retrieval with citations | Done (tested) | Lexical, not semantic. A pgvector embedding adapter is planned. |
 | Procurement agent (LangGraph): forecast freshness → plan → select → group by supplier → draft POs → human approval; execution logs, idempotency, step limit | Done (tested) | The agent has no approve, submit or send capability (asserted in tests). |

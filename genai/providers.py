@@ -2,6 +2,8 @@
 
 * `ClaudeProvider` runs a manual tool-use loop on the Anthropic Messages API. The application's `execute`
   callback validates arguments, checks permissions, audits and runs each tool; the model only sees results.
+* `OpenRouterProvider` runs the same loop on OpenRouter's OpenAI-compatible Chat Completions API, so free and
+  open models can be used. Same executor, same audit trail.
 * `RuleBasedProvider` is the fallback when no API key is configured. It routes by keywords to one tool and
   renders the tool's own summary. It is labelled `rule_based` everywhere it surfaces, so it is never
   presented as generative AI.
@@ -145,6 +147,139 @@ class ClaudeProvider:
         return AssistantReply(
             "I stopped after too many tool calls without reaching an answer. Please narrow the question.",
             f"anthropic:{self.model}",
+            calls,
+            "max_tool_rounds",
+        )
+
+
+class OpenRouterProvider:
+    """Tool-use loop over OpenRouter's Chat Completions API (OpenAI-compatible). Plain HTTP via httpx.
+
+    `fallback_models` are tried by OpenRouter, in order, when the primary model errors, is rate-limited or is
+    down. Keep every entry a `:free` model if the deployment must stay free: OpenRouter bills the model that
+    actually answered."""
+
+    name = "openrouter"
+    BASE_URL = "https://openrouter.ai/api/v1"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        fallback_models: list[str] | None = None,
+        max_tool_rounds: int = 6,
+        client: Any = None,
+        app_url: str = "",
+    ) -> None:
+        if client is None:
+            import httpx
+
+            headers = {"Authorization": f"Bearer {api_key}", "X-OpenRouter-Title": "Nodus AI"}
+            if app_url:
+                headers["HTTP-Referer"] = app_url
+            client = httpx.Client(base_url=self.BASE_URL, headers=headers, timeout=120.0)
+        self.client = client
+        self.model = model
+        self.fallback_models = [m for m in (fallback_models or []) if m and m != model]
+        self.max_tool_rounds = max_tool_rounds
+
+    @staticmethod
+    def _tools(tools: list[ToolSpec]) -> list[dict]:
+        return [
+            {
+                "type": "function",
+                "function": {"name": t.name, "description": t.description, "parameters": t.input_schema()},
+            }
+            for t in tools
+        ]
+
+    def _label(self, model: str | None = None) -> str:
+        return f"openrouter:{model or self.model}"
+
+    def _fail(self, status: int | None, body: Any, calls: list[ToolCall]) -> AssistantReply:
+        detail = body.get("error", body) if isinstance(body, dict) else body
+        log.warning("openrouter api error", extra={"status": status, "error": str(detail)[:300]})
+        if status == 429:
+            text = (
+                "The free AI model is rate-limited right now (free models allow a limited number of requests per "
+                "minute and per day). Please try again later."
+            )
+            return AssistantReply(text, self._label(), calls, "rate_limited")
+        if status in (401, 402, 403):
+            text = (
+                "The AI service is unavailable because of an account, key or privacy-setting problem with the "
+                "configured OpenRouter key; no answer was generated. Ask your administrator to check it."
+            )
+            return AssistantReply(text, self._label(), calls, "api_error")
+        return AssistantReply(
+            "The AI service returned an error; no answer was generated.", self._label(), calls, "api_error"
+        )
+
+    def reply(
+        self, history: list[dict], user_message: str, tools: list[ToolSpec], execute: Executor, context_note: str = ""
+    ) -> AssistantReply:
+        import httpx
+
+        system = SYSTEM_PROMPT + (f"\n\nContext: {context_note}" if context_note else "")
+        messages: list[dict] = [
+            {"role": "system", "content": system},
+            *history,
+            {"role": "user", "content": user_message},
+        ]
+        calls: list[ToolCall] = []
+        tool_defs = self._tools(tools)
+        for _ in range(self.max_tool_rounds + 1):
+            body: dict[str, Any] = {"model": self.model, "messages": messages, "max_tokens": 4096}
+            if self.fallback_models:
+                body["models"] = [self.model, *self.fallback_models]
+            if tool_defs:
+                body["tools"] = tool_defs
+                body["tool_choice"] = "auto"
+            try:
+                resp = self.client.post("/chat/completions", json=body)
+            except httpx.HTTPError:
+                return AssistantReply(
+                    "Could not reach the AI service; no answer was generated.", self._label(), calls, "connection_error"
+                )
+            try:
+                data = resp.json()
+            except ValueError:
+                data = {"error": resp.text[:300]}
+            if resp.status_code >= 400 or "error" in data or not data.get("choices"):
+                status = resp.status_code if resp.status_code >= 400 else (data.get("error") or {}).get("code")
+                return self._fail(status if isinstance(status, int) else None, data, calls)
+
+            choice = data["choices"][0]
+            msg = choice.get("message") or {}
+            used = data.get("model") or self.model
+            tool_calls = msg.get("tool_calls") or []
+            if not tool_calls:
+                text = (msg.get("content") or "").strip()
+                if choice.get("finish_reason") == "length":
+                    text += "\n\n(The answer was cut off.)"
+                return AssistantReply(text or "(no answer)", self._label(used), calls, choice.get("finish_reason"))
+
+            messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": tool_calls})
+            for tc in tool_calls:
+                fn = tc.get("function") or {}
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                    if not isinstance(args, dict):
+                        raise ValueError("arguments must be a JSON object")
+                except ValueError as exc:
+                    call = ToolCall(fn.get("name", "?"), {}, "invalid", f"Malformed tool arguments: {exc}")
+                else:
+                    call = execute(fn.get("name", ""), args)
+                calls.append(call)
+                payload = {"status": call.status, "summary": call.summary}
+                if call.result is not None:
+                    payload["data"] = call.result
+                messages.append(
+                    {"role": "tool", "tool_call_id": tc.get("id"), "content": json.dumps(payload, default=str)[:60_000]}
+                )
+        return AssistantReply(
+            "I stopped after too many tool calls without reaching an answer. Please narrow the question.",
+            self._label(),
             calls,
             "max_tool_rounds",
         )
