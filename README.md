@@ -45,8 +45,8 @@ $env:DATABASE_URL = "sqlite:///./nodus-dev.db"; $env:PYTHONPATH = ".."; uv run p
 $env:DATABASE_URL = "sqlite:///./nodus-dev.db"; $env:PYTHONPATH = ".."; uv run uvicorn app.main:app --reload
 ```
 
-API docs are at http://localhost:8000/api/docs. The demo tenant's owner is `owner@nodus-demo.example.com`, with the
-password printed in `backend/app/demo/seed.py` (or the one you pass via `--password`). All demo data is synthetic.
+API docs are at http://localhost:8000/api/docs. The demo tenant's owner is `owner@nodus-demo.example.com`. The seed script
+prints a random password once (or uses the one you pass via `--password`). All demo data is synthetic.
 
 Frontend (requires Node.js 20+):
 

@@ -5,6 +5,8 @@ x-backend: &backend
   environment:
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nodus}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-nodus}
     REDIS_URL: redis://redis:6379/0
+    # Required: the code's built-in development secret is public, so never run without your own.
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
   depends_on:
     db: { condition: service_healthy }
     redis: { condition: service_healthy }
