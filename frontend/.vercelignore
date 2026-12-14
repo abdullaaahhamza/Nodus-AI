@@ -1,0 +1,14 @@
+# Never upload secrets or local state (Vercel does not read .gitignore, and plain .env is not in its default list).
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.db
+backend/.venv/
+**/node_modules/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+frontend/dist/

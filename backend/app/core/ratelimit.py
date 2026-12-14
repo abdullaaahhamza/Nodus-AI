@@ -18,7 +18,7 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._redis = None
         settings = get_settings()
-        if settings.environment != "test":
+        if settings.environment != "test" and settings.redis_url:
             try:
                 import redis
 

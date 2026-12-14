@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.core.config import get_settings
 
@@ -31,6 +31,9 @@ def build_engine(url: str) -> Engine:
 
         return engine
     settings = get_settings()
+    if settings.serverless:
+        # Each serverless instance is short-lived; rely on the provider's pooler (e.g. Neon's pooled URL).
+        return create_engine(url, poolclass=NullPool, pool_pre_ping=True, future=True)
     return create_engine(
         url,
         pool_size=settings.db_pool_size,

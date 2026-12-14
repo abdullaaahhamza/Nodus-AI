@@ -26,3 +26,8 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# vercel cli (project links, pulled env files)
+.vercel/
+.env*
+!.env.example

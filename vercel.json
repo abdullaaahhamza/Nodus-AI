@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "index.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{frontend/**,docs/**,.github/**,backend/tests/**,backend/migrations/**,backend/scripts/**,backend/uv.lock,backend/Dockerfile,docker-compose.yml,**/__pycache__/**}"
+    }
+  },
+  "crons": [
+    { "path": "/api/v1/cron/expiry-sweep", "schedule": "0 19 * * *" },
+    { "path": "/api/v1/cron/nightly-forecast", "schedule": "30 20 * * *" },
+    { "path": "/api/v1/cron/low-stock-alerts", "schedule": "30 1 * * *" }
+  ]
+}

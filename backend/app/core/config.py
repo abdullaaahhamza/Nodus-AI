@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,7 +20,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://nodus:nodus@localhost:5432/nodus"
     db_pool_size: int = 10
     db_max_overflow: int = 20
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://localhost:6379/0"  # empty => in-process rate limiting (single instance only)
+    # Serverless (e.g. Vercel sets VERCEL=1): no connection pool kept between invocations.
+    serverless: bool = Field(default=False, validation_alias=AliasChoices("SERVERLESS", "VERCEL"))
+    # Shared secret for the scheduled-job endpoints (/api/v1/cron/*). Empty => those endpoints are disabled.
+    cron_secret: str = ""
 
     # Security. JWT secret MUST be provided outside development; see validate_secret.
     jwt_secret: str = Field(default="dev-only-change-me-dev-only-change-me", min_length=32)
@@ -56,6 +60,15 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     email_from: str = "no-reply@nodus.local"
     frontend_url: str = "http://localhost:5173"
+
+    @field_validator("database_url")
+    @classmethod
+    def normalise_database_url(cls, value: str) -> str:
+        # Hosted Postgres providers (Neon, Supabase, ...) hand out postgres:// or postgresql:// URLs; use psycopg 3.
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
 
     @field_validator("jwt_secret")
     @classmethod
